@@ -84,6 +84,17 @@ module.exports = async function handler(req, res) {
   const requestedLimit = parseInt(req.query.limit || process.env.SYNC_BATCH_SIZE || '3', 10);
   const batchSize = Math.min(Math.max(Number.isFinite(requestedLimit) ? requestedLimit : 3, 1), 25);
 
+  // Optional list of specific deal IDs (?ids=deal-1,deal-2 or JSON body { ids: [...] })
+  let rawIds = [];
+  if (typeof req.query.ids === 'string' && req.query.ids.trim()) {
+    rawIds = req.query.ids.split(',').map(s => s.trim()).filter(Boolean);
+  } else if (req.body && Array.isArray(req.body.ids)) {
+    rawIds = req.body.ids.map(s => String(s).trim()).filter(Boolean);
+  } else if (req.body && typeof req.body.ids === 'string' && req.body.ids.trim()) {
+    rawIds = req.body.ids.split(',').map(s => s.trim()).filter(Boolean);
+  }
+  const selectedIds = [...new Set(rawIds)].slice(0, 25);
+
   const supabaseHeaders = {
     apikey: supabaseKey,
     Authorization: `Bearer ${supabaseKey}`,
@@ -103,21 +114,44 @@ module.exports = async function handler(req, res) {
     }
 
     const allDeals = await dealsRes.json();
-    const syncableDeals = allDeals
-      .map(deal => ({ deal, asin: extractAsin(deal) }))
-      .filter(item => Boolean(item.asin))
-      .slice(0, batchSize);
+    const results = [];
+    let syncableDeals = [];
+
+    if (selectedIds.length > 0) {
+      const selectedSet = new Set(selectedIds);
+      const chosenDeals = allDeals.filter(d => selectedSet.has(String(d.id)));
+      for (const deal of chosenDeals) {
+        const asin = extractAsin(deal);
+        if (asin) {
+          syncableDeals.push({ deal, asin });
+        } else {
+          results.push({
+            id: deal.id,
+            title: deal.title,
+            status: 'skipped',
+            reason: 'No Amazon ASIN found in affiliate_url'
+          });
+        }
+      }
+    } else {
+      syncableDeals = allDeals
+        .map(deal => ({ deal, asin: extractAsin(deal) }))
+        .filter(item => Boolean(item.asin))
+        .slice(0, batchSize);
+    }
 
     if (syncableDeals.length === 0) {
       return res.status(200).json({
         success: true,
-        message: 'No deals with an Amazon ASIN found to sync.',
+        message: selectedIds.length > 0
+          ? 'Selected products do not have an Amazon ASIN in their link.'
+          : 'No deals with an Amazon ASIN found to sync.',
+        processed: results.length,
         updatedCount: 0,
-        results: []
+        results
       });
     }
 
-    const results = [];
     let creditsRemaining = null;
 
     // 2. Fetch live Amazon price per ASIN from Rainforest API and update Supabase
