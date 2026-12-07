@@ -336,6 +336,9 @@
         <button type="button" class="btn btn-outline" id="pullFromCloudBtn">
           📥 Pull Deals from Cloud
         </button>
+        <button type="button" class="btn btn-outline" id="syncPricesBtn" style="color: #B45309; border-color: #FDE68A;">
+          🔄 Sync Next 3 Prices (Rainforest)
+        </button>
       </div>
 
       <div style="margin-top: 14px; font-size: 0.82rem; color: var(--text-muted); background: #F1F5F9; padding: 10px 14px; border-radius: 8px; line-height: 1.5;">
@@ -349,11 +352,11 @@
     <!-- SECTION 1: GLOBAL AMAZON TAG -->
     <div class="admin-card">
       <div class="card-title">🏷️ Amazon Associates Tracking Tag</div>
-      <p class="card-desc">Your official Amazon Store ID (e.g. <code>smartnest-20</code>). Appends automatically to your product deal links.</p>
+      <p class="card-desc">Your official Amazon Store ID (e.g. <code>dealnest061-20</code>). Appends automatically to your product deal links.</p>
       <div class="form-row" style="max-width: 500px;">
         <div>
           <label for="tagInput">Amazon Tracking Tag</label>
-          <input type="text" id="tagInput" value="smartnest-20" placeholder="e.g. smartnest-20">
+          <input type="text" id="tagInput" value="dealnest061-20" placeholder="e.g. dealnest061-20">
         </div>
         <div style="display: flex; align-items: flex-end;">
           <button type="button" class="btn btn-primary" id="saveTagBtn">Save Tracking Tag</button>
@@ -470,6 +473,7 @@
       const saveSupabaseBtn = document.getElementById('saveSupabaseBtn');
       const syncToCloudBtn = document.getElementById('syncToCloudBtn');
       const pullFromCloudBtn = document.getElementById('pullFromCloudBtn');
+      const syncPricesBtn = document.getElementById('syncPricesBtn');
 
       function updateSupabaseUI() {
         if (!window.DealNestDB) return;
@@ -500,7 +504,7 @@
           }
         } catch (e) {}
         return {
-          amazonTag: baseConfig.amazonTag || 'smartnest-20',
+          amazonTag: baseConfig.amazonTag || 'dealnest061-20',
           products: baseConfig.products || []
         };
       }
@@ -510,7 +514,7 @@
 
       // Populate Tag
       const tagInput = document.getElementById('tagInput');
-      tagInput.value = adminData.amazonTag || 'smartnest-20';
+      tagInput.value = adminData.amazonTag || 'dealnest061-20';
 
       function showToast(msg = '✅ Saved! Live website updated instantly.') {
         const toast = document.getElementById('toast');
@@ -609,6 +613,40 @@
           showToast(`✅ Loaded ${cloudDeals.length} deals from Supabase Cloud!`);
         } else {
           alert('No deals found in Supabase yet. Use "Push All Deals to Cloud" to upload them.');
+        }
+      });
+
+      syncPricesBtn.addEventListener('click', async () => {
+        syncPricesBtn.disabled = true;
+        const origLabel = syncPricesBtn.textContent;
+        syncPricesBtn.textContent = '⏳ Syncing 3 prices...';
+        try {
+          const res = await fetch('/api/sync-prices?limit=3');
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            alert(data.error || `Price sync failed (HTTP ${res.status}). Make sure RAINFOREST_API_KEY is added in Vercel.`);
+            return;
+          }
+          const updated = (data.results || []).filter(r => r.status === 'updated').length;
+          const creditsMsg = data.creditsRemaining !== null && data.creditsRemaining !== undefined
+            ? ` (${data.creditsRemaining} Rainforest credits left)`
+            : '';
+          showToast(`✅ Checked ${data.processed || 0} products, updated ${updated}.${creditsMsg}`);
+          if (window.DealNestDB && window.DealNestDB.isConfigured()) {
+            const cloudDeals = await window.DealNestDB.fetchDeals();
+            if (Array.isArray(cloudDeals)) {
+              products = cloudDeals;
+              adminData.products = cloudDeals;
+              localStorage.setItem('blockbuster_admin_data', JSON.stringify(adminData));
+              localStorage.setItem('smartnest_admin_data', JSON.stringify(adminData));
+              renderDealsList();
+            }
+          }
+        } catch (err) {
+          alert('Price sync only works when deployed on Vercel (or running `vercel dev`).');
+        } finally {
+          syncPricesBtn.disabled = false;
+          syncPricesBtn.textContent = origLabel;
         }
       });
 
@@ -816,16 +854,23 @@
           updateSupabaseUI();
           renderDealsList();
 
-          // Refresh deals from cloud in background
+          // Refresh deals and settings from cloud in background
           if (window.DealNestDB && window.DealNestDB.isConfigured()) {
-            window.DealNestDB.fetchDeals().then(cloudDeals => {
+            Promise.all([
+              window.DealNestDB.fetchDeals(),
+              window.DealNestDB.fetchSettings()
+            ]).then(([cloudDeals, cloudSettings]) => {
+              if (cloudSettings && cloudSettings.amazon_tag) {
+                tagInput.value = cloudSettings.amazon_tag;
+                adminData.amazonTag = cloudSettings.amazon_tag;
+              }
               if (Array.isArray(cloudDeals)) {
                 products = cloudDeals;
                 adminData.products = cloudDeals;
-                localStorage.setItem('blockbuster_admin_data', JSON.stringify(adminData));
-                localStorage.setItem('smartnest_admin_data', JSON.stringify(adminData));
                 renderDealsList();
               }
+              localStorage.setItem('blockbuster_admin_data', JSON.stringify(adminData));
+              localStorage.setItem('smartnest_admin_data', JSON.stringify(adminData));
             }).catch(() => {});
           }
         } else {

@@ -9,7 +9,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   // 1. Load Base Configuration & Admin LocalStorage Overrides
   let baseConfig = window.AFFILIATE_CONFIG || {
-    amazonTag: 'smartnest-20',
+    amazonTag: 'dealnest061-20',
     heroBanners: [],
     products: []
   };
@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 2. Affiliate URL Generator
   function buildAffiliateUrl(rawUrl, searchKeyword = '') {
-    const tag = config.amazonTag || 'smartnest-20';
+    const tag = config.amazonTag || 'dealnest061-20';
     if (!rawUrl || rawUrl.startsWith('#')) {
       if (searchKeyword) {
         return `https://www.amazon.com/s?k=${encodeURIComponent(searchKeyword)}&tag=${encodeURIComponent(tag)}`;

@@ -13,7 +13,7 @@
 
 const AFFILIATE_CONFIG = {
   // Amazon Associate ID
-  amazonTag: "smartnest-20",
+  amazonTag: "dealnest061-20",
 
   siteName: "DealNest",
   tagline: "America’s Best Deals, Codes and Coupons",
