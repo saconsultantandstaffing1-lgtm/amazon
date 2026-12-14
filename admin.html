@@ -489,6 +489,26 @@
       const inventorySearchInput = document.getElementById('inventorySearchInput');
       const selectedSyncIds = new Set();
       let inventorySearchQuery = '';
+      let editingDealId = null;
+
+      const CATEGORY_OPTIONS = [
+        { value: 'amazon-deals', label: 'Amazon Deals' },
+        { value: 'branded-deals', label: 'Branded Deals' },
+        { value: 'electronics', label: 'Electronics' },
+        { value: 'clothing', label: 'Clothing' },
+        { value: 'furniture', label: 'Furniture' },
+        { value: 'household-and-kitchen', label: 'Household & Kitchen' },
+        { value: 'kids', label: 'Kids' },
+        { value: 'shoes', label: 'Shoes' }
+      ];
+
+      function escapeAttr(val) {
+        return String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
 
       function updateSupabaseUI() {
         if (!window.DealNestDB) return;
@@ -769,33 +789,179 @@
           return;
         }
 
-        container.innerHTML = filteredEntries.map(({ item, idx }) => `
+        container.innerHTML = filteredEntries.map(({ item, idx }) => {
+          const isEditing = String(item.id) === String(editingDealId);
+          const categoryOptsHtml = CATEGORY_OPTIONS.map(opt =>
+            `<option value="${opt.value}" ${item.category === opt.value ? 'selected' : ''}>${opt.label}</option>`
+          ).join('');
 
-          <div class="deal-item-row" data-id="${item.id}" data-idx="${idx}">
-            <input type="checkbox" class="deal-sync-checkbox" data-id="${item.id}" ${selectedSyncIds.has(String(item.id)) ? 'checked' : ''} title="Select for price sync" style="width: 18px; height: 18px; accent-color: var(--brand-primary); cursor: pointer; flex-shrink: 0;">
-            <img src="${item.image}" alt="${item.title}" class="deal-thumb" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=120&q=80';">
-            <div class="deal-info">
-              <h4>${item.title}</h4>
-              <div class="deal-meta-text">
-                <span class="price">${item.dealPrice || ''}</span> 
-                <span style="text-decoration: line-through; margin-right: 6px;">${item.originalPrice || ''}</span>
-                • Store: <span class="store">${item.store || 'Amazon'}</span>
-                • Category: <strong>${item.category}</strong>
-                ${item.isTopPick ? ' • <span style="color:var(--brand-primary); font-weight:700;">★ Top Pick</span>' : ''}
-                <span style="color: #64748B; font-size: 0.75rem; margin-left: 6px;">(ID: ${item.id})</span>
-              </div>
-              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <input type="url" class="deal-link-input" data-id="${item.id}" data-idx="${idx}" value="${item.affiliateUrl || ''}" placeholder="https://amzn.to/..." style="flex: 1; min-width: 200px; font-size:0.82rem; padding: 6px 10px;">
-                <button type="button" class="btn btn-outline btn-sm sync-single-btn" data-id="${item.id}" style="color: #B45309; border-color: #FDE68A;">
-                  🔄 Sync Price
-                </button>
-                <button type="button" class="btn btn-outline btn-sm remove-deal-btn" data-id="${item.id}" data-idx="${idx}" style="color: #B91C1C; border-color: #FECACA;">
-                  Delete
-                </button>
+          return `
+          <div class="deal-item-row" data-id="${escapeAttr(item.id)}" data-idx="${idx}" style="${isEditing ? 'flex-direction: column; align-items: stretch; border-color: var(--brand-primary); background: #FFFDF9;' : ''}">
+            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; width: 100%;">
+              <input type="checkbox" class="deal-sync-checkbox" data-id="${escapeAttr(item.id)}" ${selectedSyncIds.has(String(item.id)) ? 'checked' : ''} title="Select for price sync" style="width: 18px; height: 18px; accent-color: var(--brand-primary); cursor: pointer; flex-shrink: 0;">
+              <img src="${escapeAttr(item.image)}" alt="${escapeAttr(item.title)}" class="deal-thumb" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1540932239986-30128078f3c5?auto=format&fit=crop&w=120&q=80';">
+              <div class="deal-info">
+                <h4>${escapeAttr(item.title)}</h4>
+                <div class="deal-meta-text">
+                  <span class="price">${escapeAttr(item.dealPrice)}</span> 
+                  <span style="text-decoration: line-through; margin-right: 6px;">${escapeAttr(item.originalPrice)}</span>
+                  • Store: <span class="store">${escapeAttr(item.store || 'Amazon')}</span>
+                  • Category: <strong>${escapeAttr(item.category)}</strong>
+                  ${item.isTopPick ? ' • <span style="color:var(--brand-primary); font-weight:700;">★ Top Pick</span>' : ''}
+                  <span style="color: #64748B; font-size: 0.75rem; margin-left: 6px;">(ID: ${escapeAttr(item.id)})</span>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  <input type="url" class="deal-link-input" data-id="${escapeAttr(item.id)}" data-idx="${idx}" value="${escapeAttr(item.affiliateUrl)}" placeholder="https://amzn.to/..." style="flex: 1; min-width: 200px; font-size:0.82rem; padding: 6px 10px;">
+                  <button type="button" class="btn btn-outline btn-sm edit-deal-btn" data-id="${escapeAttr(item.id)}" style="color: #1D4ED8; border-color: #BFDBFE;">
+                    ${isEditing ? '✖ Close' : '✏️ Edit'}
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm sync-single-btn" data-id="${escapeAttr(item.id)}" style="color: #B45309; border-color: #FDE68A;">
+                    🔄 Sync Price
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm remove-deal-btn" data-id="${escapeAttr(item.id)}" data-idx="${idx}" style="color: #B91C1C; border-color: #FECACA;">
+                    Delete
+                  </button>
+                </div>
               </div>
             </div>
+            ${isEditing ? `
+              <div class="inline-edit-panel" data-id="${escapeAttr(item.id)}" data-idx="${idx}" style="margin-top: 12px; padding-top: 14px; border-top: 1px dashed #CBD5E1; width: 100%;">
+                <div class="form-group">
+                  <label>Product Title</label>
+                  <input type="text" class="edit-title-input" value="${escapeAttr(item.title)}">
+                </div>
+                <div class="form-row form-row-3">
+                  <div class="form-group">
+                    <label>Category</label>
+                    <select class="edit-category-input">${categoryOptsHtml}</select>
+                  </div>
+                  <div class="form-group">
+                    <label>Store Name</label>
+                    <input type="text" class="edit-store-input" value="${escapeAttr(item.store || 'Amazon')}">
+                  </div>
+                  <div class="form-group">
+                    <label>Badge Label</label>
+                    <input type="text" class="edit-badge-input" value="${escapeAttr(item.badge || 'New')}">
+                  </div>
+                </div>
+                <div class="form-row form-row-3">
+                  <div class="form-group">
+                    <label>Original Price (Strikethrough)</label>
+                    <input type="text" class="edit-original-price-input" value="${escapeAttr(item.originalPrice)}">
+                  </div>
+                  <div class="form-group">
+                    <label>Deal Price (Highlighted)</label>
+                    <input type="text" class="edit-deal-price-input" value="${escapeAttr(item.dealPrice)}">
+                  </div>
+                  <div class="form-group">
+                    <label>Discount Tag</label>
+                    <input type="text" class="edit-discount-input" value="${escapeAttr(item.discount)}">
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>Image URL</label>
+                    <input type="url" class="edit-image-input" value="${escapeAttr(item.image)}">
+                  </div>
+                  <div class="form-group">
+                    <label>Affiliate Link / Shortlink</label>
+                    <input type="url" class="edit-url-input" value="${escapeAttr(item.affiliateUrl)}">
+                  </div>
+                </div>
+                <div class="form-group" style="display: flex; align-items: center; gap: 8px;">
+                  <input type="checkbox" class="edit-top-pick-input" id="editTopPick-${idx}" ${item.isTopPick ? 'checked' : ''} style="width: 18px; height: 18px;">
+                  <label for="editTopPick-${idx}" style="margin-bottom: 0; cursor: pointer;">Feature in "Top Picks" Carousel</label>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-primary btn-sm save-inline-edit-btn" data-id="${escapeAttr(item.id)}" data-idx="${idx}">
+                    💾 Save Deal Changes
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm cancel-inline-edit-btn">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ` : ''}
           </div>
-        `).join('');
+        `;
+        }).join('');
+
+        document.querySelectorAll('.edit-deal-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const dealId = btn.getAttribute('data-id');
+            editingDealId = String(editingDealId) === String(dealId) ? null : dealId;
+            renderDealsList();
+          });
+        });
+
+        document.querySelectorAll('.cancel-inline-edit-btn').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            editingDealId = null;
+            renderDealsList();
+          });
+        });
+
+        document.querySelectorAll('.save-inline-edit-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            const panel = btn.closest('.inline-edit-panel');
+            if (!panel) return;
+            const dealId = btn.getAttribute('data-id');
+            const idx = parseInt(btn.getAttribute('data-idx'), 10);
+            const targetIdx = dealId
+              ? products.findIndex(p => String(p.id) === String(dealId))
+              : idx;
+            if (targetIdx === -1 || !products[targetIdx]) return;
+
+            const title = panel.querySelector('.edit-title-input').value.trim();
+            if (!title) {
+              alert('Product title cannot be empty.');
+              return;
+            }
+
+            const existing = products[targetIdx];
+            const updatedDeal = {
+              ...existing,
+              title,
+              category: panel.querySelector('.edit-category-input').value,
+              store: panel.querySelector('.edit-store-input').value.trim() || 'Amazon',
+              badge: panel.querySelector('.edit-badge-input').value.trim() || 'New',
+              originalPrice: panel.querySelector('.edit-original-price-input').value.trim(),
+              dealPrice: panel.querySelector('.edit-deal-price-input').value.trim(),
+              discount: panel.querySelector('.edit-discount-input').value.trim(),
+              image: panel.querySelector('.edit-image-input').value.trim(),
+              affiliateUrl: panel.querySelector('.edit-url-input').value.trim(),
+              isTopPick: panel.querySelector('.edit-top-pick-input').checked,
+              sortOrder: existing.sortOrder !== undefined ? existing.sortOrder : targetIdx
+            };
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Saving...';
+
+            products[targetIdx] = updatedDeal;
+            adminData.amazonTag = tagInput.value.trim();
+            adminData.products = products;
+            localStorage.setItem('blockbuster_admin_data', JSON.stringify(adminData));
+            localStorage.setItem('smartnest_admin_data', JSON.stringify(adminData));
+
+            if (window.DealNestDB && window.DealNestDB.isConfigured()) {
+              const res = await window.DealNestDB.saveDeal(updatedDeal);
+              if (res && res.success) {
+                showToast(`✅ Updated "${updatedDeal.title}" in Cloud & Store!`);
+              } else {
+                showToast(`⚠️ Saved locally, but cloud update failed: ${(res && res.error) || 'Check connection'}`);
+              }
+            } else {
+              showToast(`✅ Updated "${updatedDeal.title}" locally!`);
+            }
+
+            editingDealId = null;
+            renderDealsList();
+          });
+        });
 
         document.querySelectorAll('.deal-sync-checkbox').forEach(cb => {
           cb.addEventListener('change', () => {
